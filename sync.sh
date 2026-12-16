@@ -32,11 +32,6 @@ HOME_PATHS=(
   .local/bin/pods-autoswitch
   .local/bin/kash-lock
   .local/bin/greeter-sync
-  .local/bin/covawall
-  .local/share/covawall/covawall.py
-  .local/share/covawall/page-shim.js
-  .local/share/covawall/covawall-bridge.js
-  .config/covawall/config.json
   .gdu.yaml
 )
 # Absolute system paths
