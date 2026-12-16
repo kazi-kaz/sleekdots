@@ -15,7 +15,7 @@ kash's Hyprland desktop on CachyOS: a matugen-themed Quickshell setup where the 
 | Login screen | `root/etc/greetd/` | greetd + Quickshell greeter (runs in `cage`): blurred wallpaper, clock, login pill, session switcher, power buttons. |
 | Wallpaper sync | `.local/bin/greeter-sync`, `.config/systemd/user/kash-greeter-sync.*` | When matugen updates the colours, copies the wallpaper and colours to `/var/lib/kash-greeter` and renders the shared blurred `lock.png`. |
 | Theming | `.config/matugen/`, `.config/gtk-3.0`, `.config/gtk-4.0`, `.config/kitty` | matugen templates and hooks; GTK CSS with blur-friendly transparency (Nautilus, file dialogs). |
-| Scripts | `.local/bin/` | `barblur`, `barcolor`, `bar-size`, `pods-autoswitch` (AirPods out → laptop speakers). |
+| Scripts | `.local/bin/` | `barcolor`, `bar-size`, `pods-autoswitch` (AirPods out → laptop speakers). |
 | Terminal | `.config/fish`, `.config/fastfetch` | fish config, compact fastfetch with a PNG logo. |
 
 Related projects, in their own repos: [sleekshot](https://github.com/kazi-kaz/sleekshot) (screenshots) and [sleekcopy](https://github.com/kazi-kaz/sleekcopy) (clipboard).

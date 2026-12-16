@@ -14,7 +14,7 @@ find . -type f | while read -r f; do
   if [ -e "$HOME/$f" ]; then mkdir -p "$BACKUP/$(dirname "$f")"; cp -a "$HOME/$f" "$BACKUP/$f"; fi
   mkdir -p "$HOME/$(dirname "$f")"; cp -a "$f" "$HOME/$f"
 done
-chmod +x "$HOME"/.local/bin/{barblur,barcolor,bar-size,pods-autoswitch,kash-lock,greeter-sync} 2>/dev/null || true
+chmod +x "$HOME"/.local/bin/{barcolor,bar-size,pods-autoswitch,kash-lock,greeter-sync} 2>/dev/null || true
 
 if [ "${1:-}" = "--greeter" ]; then
   echo "==> greetd login screen"

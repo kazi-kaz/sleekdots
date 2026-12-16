@@ -27,7 +27,6 @@ HOME_PATHS=(
   .config/xdg-desktop-portal
   .config/systemd/user/kash-greeter-sync.path
   .config/systemd/user/kash-greeter-sync.service
-  .local/bin/barblur
   .local/bin/barcolor
   .local/bin/bar-size
   .local/bin/pods-autoswitch
