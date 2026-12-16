@@ -13,8 +13,6 @@ hl.on("hyprland.start", function ()
     hl.exec_cmd("~/.config/kash/scripts/autostart")
     -- Load GTK settings
     hl.exec_cmd("~/.config/hypr/scripts/gtk.sh")
-    -- Start swaync
-    hl.exec_cmd("swaync")
     -- Start hypridle
     hl.exec_cmd("hypridle")
     -- Load cliphist history

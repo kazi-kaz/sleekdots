@@ -390,6 +390,16 @@ ShellRoot {
         // Quickshell 0.3 tells Hyprland where to blur, so ask for blur behind the pill.
         BackgroundEffect.blurRegion: Region { item: pill; radius: pill.radius }
 
+        Notifications {
+            id: notifs
+            theme: colors
+            tint: barColor
+            tintOpacity: barOpacity
+            uiScale: barScale
+            topY: pill.y + pill.height + 8 * barScale
+            rightGap: barWindow.width - (pill.x + pill.width)
+        }
+
         ControlCenter {
             theme: colors
             tint: barColor
@@ -397,6 +407,7 @@ ShellRoot {
             uiScale: barScale
             topY: pill.y + pill.height + 8 * barScale
             hoverSource: clockHover.containsMouse
+            notifs: notifs
         }
 
         TrayMenu {

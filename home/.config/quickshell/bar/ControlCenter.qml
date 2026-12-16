@@ -20,6 +20,17 @@ PanelWindow {
     property real uiScale: 1.0
     property real topY: 56              // where the panel's top edge goes (just under the bar)
     property bool hoverSource: false    // the clock is hovered
+    property var notifs: null           // the Notifications component (history + do-not-disturb)
+
+    // "Clear all": rows slide up and fade one after another, then they're dismissed.
+    property bool clearing: false
+    function clearAnimated() {
+        if (!notifs || clearing || notifList.count === 0) return
+        clearing = true
+        clearDone.interval = Math.min(notifList.count, 8) * 45 + 300
+        clearDone.restart()
+    }
+    Timer { id: clearDone; onTriggered: { cc.notifs.clearAll(); cc.clearing = false } }
 
     readonly property real s: uiScale
     readonly property real slideDist: 10 * s
@@ -45,7 +56,7 @@ PanelWindow {
     anchors.top: true
     margins.top: topY - slideDist
     implicitWidth: 440 * s
-    implicitHeight: 460 * s
+    implicitHeight: 860 * s
     color: "transparent"
     visible: true
 
@@ -73,9 +84,8 @@ PanelWindow {
     property real brightness: 0.5
     property bool wifiOn: false
     property bool btOn: false
-    property bool dndOn: false
 
-    function refresh() { brightRead.running = true; wifiRead.running = true; btRead.running = true; dndRead.running = true }
+    function refresh() { brightRead.running = true; wifiRead.running = true; btRead.running = true }
     function run(cmd) { Quickshell.execDetached(["sh", "-c", cmd]); refreshSoon.restart() }
     Timer { id: refreshSoon; interval: 700; onTriggered: cc.refresh() }
 
@@ -93,11 +103,6 @@ PanelWindow {
         id: btRead
         command: ["sh", "-c", "bluetoothctl show | grep -q 'Powered: yes' && echo on || echo off"]
         stdout: StdioCollector { onStreamFinished: cc.btOn = this.text.trim() === "on" }
-    }
-    Process {
-        id: dndRead
-        command: ["swaync-client", "-D"]
-        stdout: StdioCollector { onStreamFinished: cc.dndOn = this.text.trim() === "true" }
     }
 
     // Mpris only reports the position when asked, so ask while the panel is open.
@@ -166,6 +171,86 @@ PanelWindow {
 
     function fmt(t) { t = Math.max(0, Math.floor(t || 0)); return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0") }
 
+    // declared before it is used: Quickshell needs that for delegates
+    component NotifRow: Rectangle {
+        id: nr
+        property var n
+        property int row: 0
+        transform: Translate { id: nrShift }
+        clip: true
+        readonly property bool leaving: cc.clearing
+        onLeavingChanged: if (leaving) clearAnim.restart()
+        SequentialAnimation {
+            id: clearAnim
+            PauseAnimation { duration: Math.min(nr.row, 7) * 45 }      // top row first, the rest follow
+            ParallelAnimation {
+                NumberAnimation { target: nrShift; property: "y"; to: -18 * cc.s; duration: 240; easing.type: Easing.InCubic }
+                NumberAnimation { target: nr; property: "opacity"; to: 0; duration: 220; easing.type: Easing.InCubic }
+                // fold the row away too, so the list (and the panel's bottom edge) shrinks with it
+                NumberAnimation { target: nr; property: "height"; to: 0; duration: 280; easing.type: Easing.InOutCubic }
+            }
+        }
+        height: nrBody.implicitHeight + 18 * cc.s
+        radius: 12 * cc.s
+        color: nrHover.hovered ? Qt.rgba(1, 1, 1, 0.09) : Qt.rgba(1, 1, 1, 0.05)
+        Behavior on color { ColorAnimation { duration: 100 } }
+        HoverHandler { id: nrHover }
+        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: cc.notifs.activate(nr.n) }
+
+        RowLayout {
+            id: nrBody
+            anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+            anchors.margins: 9 * cc.s
+            spacing: 10 * cc.s
+
+            Item {
+                Layout.preferredWidth: 32 * cc.s; Layout.preferredHeight: 32 * cc.s; Layout.alignment: Qt.AlignTop
+                Rectangle { anchors.fill: parent; radius: 8 * cc.s; color: Qt.rgba(1, 1, 1, 0.08); visible: nrIcon.status !== Image.Ready
+                    Text { anchors.centerIn: parent; text: "󰂚"; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 14 * cc.s; color: cc.fg; opacity: 0.7 } }
+                Image {
+                    id: nrIcon
+                    anchors.fill: parent
+                    source: nr.n ? cc.notifs.iconFor(nr.n) : ""
+                    sourceSize.width: 64; sourceSize.height: 64
+                    fillMode: nr.n && nr.n.image ? Image.PreserveAspectCrop : Image.PreserveAspectFit
+                    asynchronous: true
+                    visible: status === Image.Ready
+                    layer.enabled: nr.n && !!nr.n.image
+                    layer.effect: MultiEffect { maskEnabled: true; maskSource: nrMask }
+                }
+                Rectangle { id: nrMask; anchors.fill: parent; radius: 8 * cc.s; visible: false; layer.enabled: true }
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 1 * cc.s
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text { text: nr.n ? (nr.n.appName || "") : ""; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 10 * cc.s
+                           color: cc.fg; opacity: 0.55; elide: Text.ElideRight; Layout.fillWidth: true }
+                    Item {   // time, or the close button on hover: same spot, so the row never changes height
+                        implicitWidth: Math.max(nrTime.implicitWidth, 14 * cc.s)
+                        implicitHeight: nrTime.implicitHeight
+                        Text { id: nrTime; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                               text: nr.n ? cc.notifs.ago(nr.n) : ""; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 10 * cc.s
+                               color: cc.fg; opacity: nrHover.hovered ? 0 : 0.45
+                               Behavior on opacity { NumberAnimation { duration: 120 } } }
+                        Text { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                               text: "󰅖"; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12 * cc.s; color: cc.fg
+                               opacity: nrHover.hovered ? (nrClose.containsMouse ? 1 : 0.6) : 0
+                               Behavior on opacity { NumberAnimation { duration: 120 } }
+                               MouseArea { id: nrClose; anchors.fill: parent; anchors.margins: -6; hoverEnabled: true; enabled: nrHover.hovered
+                                           cursorShape: Qt.PointingHandCursor; onClicked: nr.n.dismiss() } }
+                    }
+                }
+                Text { Layout.fillWidth: true; text: nr.n ? nr.n.summary : ""; font.family: "JetBrainsMono Nerd Font"; font.bold: true
+                       font.pixelSize: 12 * cc.s; color: cc.fg; elide: Text.ElideRight }
+                Text { Layout.fillWidth: true; visible: text !== ""; text: nr.n ? nr.n.body : ""; textFormat: Text.StyledText
+                       wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight
+                       font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 11 * cc.s; color: cc.fg; opacity: 0.8 }
+            }
+        }
+    }
+
     // ---- the panel ----
     Rectangle {
         id: panel
@@ -174,6 +259,7 @@ PanelWindow {
         anchors.horizontalCenter: parent.horizontalCenter
         width: 420 * cc.s
         height: content.implicitHeight + 28 * cc.s
+        Behavior on height { enabled: !cc.clearing; NumberAnimation { duration: 280; easing.type: Easing.OutQuint } }   // grows/shrinks smoothly
         radius: 20 * cc.s
         color: Qt.alpha(cc.tint, cc.tintOpacity)
         border.width: 1
@@ -353,7 +439,56 @@ PanelWindow {
                 spacing: 8 * cc.s
                 Toggle { label: "Wi-Fi"; glyph: "󰖩"; on: cc.wifiOn; onClicked: cc.run("nmcli radio wifi " + (cc.wifiOn ? "off" : "on")) }
                 Toggle { label: "Bluetooth"; glyph: "󰂯"; on: cc.btOn; onClicked: cc.run("bluetoothctl power " + (cc.btOn ? "off" : "on")) }
-                Toggle { label: "Silent"; glyph: "󰂛"; on: cc.dndOn; onClicked: cc.run("swaync-client -d") }
+                Toggle { label: "Silent"; glyph: "󰂛"; on: cc.notifs ? cc.notifs.dnd : false; onClicked: if (cc.notifs) cc.notifs.dnd = !cc.notifs.dnd }
+            }
+
+            // ===== notifications =====
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: 4 * cc.s
+                visible: cc.notifs !== null
+                Text { text: "Notifications"; font.family: "JetBrainsMono Nerd Font"; font.bold: true; font.pixelSize: 13 * cc.s; color: cc.fg }
+                Text { text: cc.notifs && cc.notifs.history.length ? cc.notifs.history.length : ""; font.family: "JetBrainsMono Nerd Font"
+                       font.pixelSize: 11 * cc.s; color: cc.accent }
+                Item { Layout.fillWidth: true }
+                Rectangle {
+                    visible: cc.notifs && cc.notifs.history.length > 0
+                    implicitWidth: clearText.implicitWidth + 20 * cc.s; implicitHeight: 24 * cc.s; radius: height / 2
+                    color: clearArea.containsMouse ? cc.accent : Qt.rgba(1, 1, 1, 0.06)
+                    Behavior on color { ColorAnimation { duration: 100 } }
+                    Text { id: clearText; anchors.centerIn: parent; text: "Clear all"; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 11 * cc.s
+                           color: clearArea.containsMouse ? cc.accentInk : cc.fg }
+                    MouseArea { id: clearArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: cc.clearAnimated() }
+                }
+            }
+            Text {
+                Layout.fillWidth: true
+                Layout.bottomMargin: 6 * cc.s
+                visible: cc.notifs !== null && cc.notifs.history.length === 0
+                horizontalAlignment: Text.AlignHCenter
+                text: cc.notifs && cc.notifs.dnd ? "Silent · nothing new" : "Nothing new"
+                font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12 * cc.s; color: cc.fg; opacity: 0.5
+            }
+            ListView {
+                id: notifList
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(contentHeight, 300 * cc.s)
+                visible: cc.notifs !== null && count > 0
+                clip: true
+                spacing: cc.clearing ? 0 : 6 * cc.s
+                Behavior on spacing { NumberAnimation { duration: 280; easing.type: Easing.InOutCubic } }
+                boundsBehavior: Flickable.StopAtBounds
+                model: ScriptModel { values: cc.notifs ? cc.notifs.history : [] }
+                add: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 200 } }
+                remove: Transition {
+                    enabled: !cc.clearing
+                    ParallelAnimation {
+                        NumberAnimation { property: "x"; to: 60 * cc.s; duration: 200; easing.type: Easing.InCubic }
+                        NumberAnimation { property: "opacity"; to: 0; duration: 180 }
+                    }
+                }
+                displaced: Transition { NumberAnimation { property: "y"; duration: 240; easing.type: Easing.OutQuint } }
+                delegate: NotifRow { required property var modelData; required property int index; n: modelData; row: index; width: notifList.width }
             }
         }
     }
