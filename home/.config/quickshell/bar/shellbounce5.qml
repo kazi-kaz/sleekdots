@@ -388,7 +388,16 @@ ShellRoot {
         color: "transparent"
         mask: Region { item: pill }
         // Quickshell 0.3 tells Hyprland where to blur, so ask for blur behind the pill.
-        BackgroundEffect.blurRegion: Region { item: pill }
+        BackgroundEffect.blurRegion: Region { item: pill; radius: pill.radius }
+
+        ControlCenter {
+            theme: colors
+            tint: barColor
+            tintOpacity: barOpacity
+            uiScale: barScale
+            topY: pill.y + pill.height + 8 * barScale
+            hoverSource: clockHover.containsMouse
+        }
 
         TrayMenu {
             id: trayMenu
@@ -608,7 +617,7 @@ ShellRoot {
                             if (mouse.button === Qt.RightButton) {
                                 if (trayIcon.modelData.hasMenu) {
                                     var pos = trayIcon.mapToItem(barWindow.contentItem, 0, trayIcon.height)
-                                    trayMenu.open(trayIcon.modelData, pos.x + trayIcon.width, pos.y + 8 * barScale)
+                                    trayMenu.open(trayIcon.modelData, pos.x + trayIcon.width, pill.y + pill.height + 8 * barScale)
                                 } else {
                                     trayIcon.modelData.secondaryActivate()
                                 }

@@ -75,7 +75,7 @@ PanelWindow {
     function col(name, fallback) { return (theme && theme[name]) ? theme[name] : fallback }
     readonly property color fg: col("on_background", "#f0dedf")
     readonly property color accent: col("primary", "#ffb3b5")
-    readonly property color onAccent: col("on_primary", col("background", "#1a1112"))
+    readonly property color accentInk: col("on_primary", col("background", "#1a1112"))
 
     // A layer of its own (like the bar) so Hyprland's layer blur rule applies.
     screen: anchorWindow ? anchorWindow.screen : null
@@ -108,7 +108,7 @@ PanelWindow {
         height: bg.height
     }
 
-    BackgroundEffect.blurRegion: Region { item: menu.shown ? restArea : noClicks }
+    BackgroundEffect.blurRegion: Region { item: menu.shown ? restArea : noClicks; radius: bg.radius }   // rounded, like the menu
 
     HyprlandFocusGrab {
         windows: [menu, menu.anchorWindow]
@@ -251,28 +251,28 @@ PanelWindow {
                     width: 14 * menu.s; height: width; radius: width / 2
                     color: "transparent"
                     border.width: 1.5
-                    border.color: row.lit ? menu.onAccent : menu.fg
+                    border.color: row.lit ? menu.accentInk : menu.fg
                     Rectangle {
                         anchors.centerIn: parent
                         width: 6 * menu.s; height: width; radius: width / 2
                         visible: row.checked
-                        color: row.lit ? menu.onAccent : menu.accent
+                        color: row.lit ? menu.accentInk : menu.accent
                     }
                 }
                 Rectangle {   // checkbox
                     visible: row.buttonType === QsMenuButtonType.CheckBox
                     anchors.centerIn: parent
                     width: 14 * menu.s; height: width; radius: 4 * menu.s
-                    color: row.checked ? (row.lit ? menu.onAccent : menu.accent) : "transparent"
+                    color: row.checked ? (row.lit ? menu.accentInk : menu.accent) : "transparent"
                     border.width: row.checked ? 0 : 1.5
-                    border.color: row.lit ? menu.onAccent : menu.fg
+                    border.color: row.lit ? menu.accentInk : menu.fg
                     Text {
                         anchors.centerIn: parent
                         visible: row.checked
                         text: "\u{F012C}"
                         font.family: "JetBrainsMono Nerd Font"
                         font.pixelSize: 11 * menu.s
-                        color: row.lit ? menu.accent : menu.onAccent
+                        color: row.lit ? menu.accent : menu.accentInk
                     }
                 }
                 IconImage {   // app-provided icon
@@ -286,7 +286,7 @@ PanelWindow {
                     text: row.leftGlyph
                     font.family: "JetBrainsMono Nerd Font"
                     font.pixelSize: 15 * menu.s
-                    color: row.lit ? menu.onAccent : menu.fg
+                    color: row.lit ? menu.accentInk : menu.fg
                 }
             }
 
@@ -297,7 +297,7 @@ PanelWindow {
                 font.family: "JetBrainsMono Nerd Font"
                 font.pixelSize: 13 * menu.s
                 font.bold: !row.active
-                color: row.lit ? menu.onAccent : menu.fg
+                color: row.lit ? menu.accentInk : menu.fg
                 opacity: row.active ? 1 : 0.55
                 elide: Text.ElideNone
             }
@@ -307,7 +307,7 @@ PanelWindow {
                 text: "\u{F0142}"
                 font.family: "JetBrainsMono Nerd Font"
                 font.pixelSize: 15 * menu.s
-                color: row.lit ? menu.onAccent : menu.fg
+                color: row.lit ? menu.accentInk : menu.fg
                 opacity: 0.8
             }
         }

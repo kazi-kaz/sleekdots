@@ -1,0 +1,440 @@
+// ControlCenter: drops down from the clock on hover. Media player, volume,
+// brightness and quick toggles, in the bar's style (tint, blur, hairline, primary).
+// Used from shellbounce5.qml:  ControlCenter { hoverSource: clockHover.containsMouse ... }
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Effects
+import Quickshell
+import Quickshell.Io
+import Quickshell.Wayland
+import Quickshell.Services.Mpris
+import Quickshell.Services.Pipewire
+
+PanelWindow {
+    id: cc
+
+    // ---- set by the bar ----
+    property var theme: ({})
+    property color tint: "#1a1112"
+    property real tintOpacity: 0.75
+    property real uiScale: 1.0
+    property real topY: 56              // where the panel's top edge goes (just under the bar)
+    property bool hoverSource: false    // the clock is hovered
+
+    readonly property real s: uiScale
+    readonly property real slideDist: 10 * s
+    function col(name, fallback) { return (theme && theme[name]) ? theme[name] : fallback }
+    readonly property color fg: col("on_background", "#f0dedf")
+    readonly property color accent: col("primary", "#ffb3b5")
+    readonly property color accentInk: col("on_primary", col("background", "#1a1112"))
+    readonly property color track: Qt.rgba(1, 1, 1, 0.10)
+
+    // ---- open / close on hover ----
+    readonly property bool hovered: hoverSource || panelHover.hovered
+    property bool shown: false
+    onHoveredChanged: hovered ? (closeTimer.stop(), openTimer.restart()) : (openTimer.stop(), closeTimer.restart())
+    Timer { id: openTimer; interval: 220; onTriggered: { cc.shown = true; cc.refresh() } }
+    Timer { id: closeTimer; interval: 320; onTriggered: cc.shown = false }
+
+    // A layer of its own, centred under the clock. It stays mapped (invisible and
+    // click-through while closed) so it never has to be created mid-animation.
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.namespace: "quickshell-controlcenter"
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+    exclusionMode: ExclusionMode.Ignore
+    anchors.top: true
+    margins.top: topY - slideDist
+    implicitWidth: 440 * s
+    implicitHeight: 460 * s
+    color: "transparent"
+    visible: true
+
+    mask: Region { item: cc.shown ? restArea : noClicks }
+    Item { id: noClicks; width: 0; height: 0 }
+    Item {   // where the panel rests; blur and input use this, so they never lag the slide
+        id: restArea
+        anchors.top: parent.top
+        anchors.topMargin: cc.slideDist
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: panel.width
+        height: panel.height
+    }
+    BackgroundEffect.blurRegion: Region { item: cc.shown ? restArea : noClicks; radius: panel.radius }   // rounded, like the panel
+
+    // ---- data ----
+    readonly property var player: {
+        const ps = Mpris.players.values
+        for (let i = 0; i < ps.length; i++) if (ps[i].isPlaying) return ps[i]
+        return ps.length ? ps[0] : null
+    }
+    PwObjectTracker { objects: Pipewire.defaultAudioSink ? [Pipewire.defaultAudioSink] : [] }
+    readonly property var sinkAudio: Pipewire.defaultAudioSink ? Pipewire.defaultAudioSink.audio : null
+
+    property real brightness: 0.5
+    property bool wifiOn: false
+    property bool btOn: false
+    property bool dndOn: false
+
+    function refresh() { brightRead.running = true; wifiRead.running = true; btRead.running = true; dndRead.running = true }
+    function run(cmd) { Quickshell.execDetached(["sh", "-c", cmd]); refreshSoon.restart() }
+    Timer { id: refreshSoon; interval: 700; onTriggered: cc.refresh() }
+
+    Process {
+        id: brightRead
+        command: ["brightnessctl", "-m"]
+        stdout: StdioCollector { onStreamFinished: { const p = this.text.split(","); if (p.length > 3) cc.brightness = parseInt(p[3]) / 100 } }
+    }
+    Process {
+        id: wifiRead
+        command: ["nmcli", "radio", "wifi"]
+        stdout: StdioCollector { onStreamFinished: cc.wifiOn = this.text.trim() === "enabled" }
+    }
+    Process {
+        id: btRead
+        command: ["sh", "-c", "bluetoothctl show | grep -q 'Powered: yes' && echo on || echo off"]
+        stdout: StdioCollector { onStreamFinished: cc.btOn = this.text.trim() === "on" }
+    }
+    Process {
+        id: dndRead
+        command: ["swaync-client", "-D"]
+        stdout: StdioCollector { onStreamFinished: cc.dndOn = this.text.trim() === "true" }
+    }
+
+    // Mpris only reports the position when asked, so ask while the panel is open.
+    Timer {
+        running: cc.shown && cc.player !== null && cc.player.isPlaying
+        interval: 500; repeat: true
+        onTriggered: cc.player.positionChanged()
+    }
+    // ---- sliding to the next song ----
+    // What the card shows. Updated by hand (not bound to the player) so the old
+    // song can slide out before the new one slides in.
+    property string shownTitle: "Nothing playing"
+    property string shownArtist: ""
+    property string shownArt: ""
+    property real slideX: 0
+    property real slideOpacity: 1
+    property int slideDir: 1             // 1 = forward (next / song ended), -1 = back (previous)
+    readonly property string trackKey: player ? [player.trackTitle, player.trackArtist, player.trackArtUrl].join("|") : ""
+
+    function takeTrack() {
+        shownTitle = player ? (player.trackTitle || "Unknown") : "Nothing playing"
+        shownArtist = player ? (player.trackArtist || player.identity || "") : ""
+        shownArt = player ? (player.trackArtUrl || "") : ""
+    }
+    // Title, artist and art arrive as separate updates, so wait for them to settle.
+    onTrackKeyChanged: settleTimer.restart()
+    Timer {
+        id: settleTimer
+        interval: 80
+        onTriggered: {
+            if (!cc.shown || cc.shownTitle === "Nothing playing") { cc.takeTrack(); return }
+            coverWait.stop(); slideIn.stop(); songSlide.restart()
+        }
+    }
+    Component.onCompleted: takeTrack()
+
+    // Load the next cover in the background so it's ready when the card slides in.
+    Image { id: preload; source: cc.player ? cc.player.trackArtUrl : ""; visible: false; asynchronous: true }
+    // (the cover itself is double-buffered, see "cover" below)
+
+    SequentialAnimation {
+        id: songSlide
+        // out: slide away in the direction of travel and fade
+        ParallelAnimation {
+            NumberAnimation { target: cc; property: "slideX"; to: -28 * cc.s * cc.slideDir; duration: 160; easing.type: Easing.InCubic }
+            NumberAnimation { target: cc; property: "slideOpacity"; to: 0; duration: 160; easing.type: Easing.InCubic }
+        }
+        ScriptAction { script: coverWait.start() }   // continues in slideIn once the cover has loaded
+    }
+    Timer {
+        id: coverWait
+        interval: 30; repeat: true
+        property int waited: 0
+        onRunningChanged: if (running) waited = 0
+        onTriggered: {
+            waited += interval
+            if (preload.status !== Image.Loading || waited >= 450) { stop(); cc.takeTrack(); cc.slideX = 28 * cc.s * cc.slideDir; slideIn.restart() }
+        }
+    }
+    ParallelAnimation {
+        id: slideIn
+        NumberAnimation { target: cc; property: "slideX"; to: 0; duration: 320; easing.type: Easing.OutQuint }
+        NumberAnimation { target: cc; property: "slideOpacity"; to: 1; duration: 260; easing.type: Easing.OutCubic }
+        onFinished: cc.slideDir = 1
+    }
+
+    function fmt(t) { t = Math.max(0, Math.floor(t || 0)); return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0") }
+
+    // ---- the panel ----
+    Rectangle {
+        id: panel
+        anchors.top: parent.top
+        anchors.topMargin: cc.slideDist
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: 420 * cc.s
+        height: content.implicitHeight + 28 * cc.s
+        radius: 20 * cc.s
+        color: Qt.alpha(cc.tint, cc.tintOpacity)
+        border.width: 1
+        border.color: Qt.rgba(1, 1, 1, 0.08)
+
+        HoverHandler { id: panelHover; enabled: cc.shown }
+
+        opacity: cc.shown ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+        transform: Translate {
+            y: cc.shown ? 0 : -cc.slideDist
+            Behavior on y { NumberAnimation { duration: 280; easing.type: Easing.OutQuint } }
+        }
+
+        ColumnLayout {
+            id: content
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: 14 * cc.s
+            spacing: 12 * cc.s
+
+            // ===== player =====
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 128 * cc.s
+                radius: 14 * cc.s
+                color: Qt.rgba(1, 1, 1, 0.05)
+                clip: true
+
+                // soft album-art glow behind the card, made from whichever cover is on screen
+                MultiEffect {
+                    anchors.fill: parent
+                    source: cover.frontImage
+                    visible: cover.hasArt
+                    blurEnabled: true; blur: 1.0; blurMax: 48
+                    opacity: 0.35
+                    autoPaddingEnabled: false
+                    maskEnabled: true          // keep the glow inside the card's rounded corners
+                    maskSource: cardMask
+                }
+                Rectangle { id: cardMask; anchors.fill: parent; radius: parent.radius; visible: false; layer.enabled: true }
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.margins: 12 * cc.s
+                    spacing: 14 * cc.s
+
+                    Item {   // cover (slides with the song)
+                        id: cover
+                        Layout.preferredWidth: 104 * cc.s
+                        Layout.preferredHeight: 104 * cc.s
+                        opacity: cc.slideOpacity
+                        transform: Translate { x: cc.slideX }
+
+                        // Two slots: the new cover loads into the hidden one and only swaps in
+                        // once it's ready, so the slot is never empty (no grey flash).
+                        property int front: 0
+                        readonly property var frontImage: front === 0 ? imgA : imgB
+                        readonly property bool hasArt: frontImage.status === Image.Ready && frontImage.source != ""
+                        readonly property string want: cc.shownArt
+                        function pick() {
+                            const back = front === 0 ? imgB : imgA
+                            if (want === "") { imgA.source = ""; imgB.source = ""; return }
+                            if (frontImage.source == want && frontImage.status === Image.Ready) return
+                            if (back.source != want) back.source = want
+                            if (back.status === Image.Ready) front = 1 - front
+                        }
+                        onWantChanged: pick()
+                        Component.onCompleted: pick()
+
+                        Rectangle {   // placeholder, only when there's no art at all
+                            anchors.fill: parent; radius: 10 * cc.s; color: Qt.rgba(1, 1, 1, 0.08)
+                            visible: !cover.hasArt
+                            Text { anchors.centerIn: parent; text: "󰝚"; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 34 * cc.s; color: cc.fg; opacity: 0.5 }
+                        }
+                        Image {
+                            id: imgA
+                            anchors.fill: parent
+                            fillMode: Image.PreserveAspectCrop
+                            asynchronous: true
+                            visible: cover.front === 0 && status === Image.Ready
+                            onStatusChanged: if (status === Image.Ready && cover.front !== 0 && source == cover.want) cover.front = 0
+                            layer.enabled: true
+                            layer.effect: MultiEffect { maskEnabled: true; maskSource: artMask }
+                        }
+                        Image {
+                            id: imgB
+                            anchors.fill: parent
+                            fillMode: Image.PreserveAspectCrop
+                            asynchronous: true
+                            visible: cover.front === 1 && status === Image.Ready
+                            onStatusChanged: if (status === Image.Ready && cover.front !== 1 && source == cover.want) cover.front = 1
+                            layer.enabled: true
+                            layer.effect: MultiEffect { maskEnabled: true; maskSource: artMask }
+                        }
+                        Rectangle { id: artMask; anchors.fill: parent; radius: 10 * cc.s; visible: false; layer.enabled: true }
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        spacing: 2 * cc.s
+
+                        Text {   // title and artist slide with the cover, a beat behind it
+                            Layout.fillWidth: true
+                            text: cc.shownTitle
+                            font.family: "JetBrainsMono Nerd Font"; font.bold: true; font.pixelSize: 14 * cc.s
+                            color: cc.fg; elide: Text.ElideRight
+                            opacity: cc.slideOpacity
+                            transform: Translate { x: cc.slideX * 0.7 }
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: cc.shownArtist
+                            font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12 * cc.s
+                            color: cc.accent; elide: Text.ElideRight
+                            opacity: cc.slideOpacity
+                            transform: Translate { x: cc.slideX * 0.5 }
+                        }
+                        Item { Layout.fillHeight: true }
+
+                        // progress
+                        Item {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 10 * cc.s
+                            visible: cc.player !== null && cc.player.length > 0
+                            readonly property real frac: cc.player && cc.player.length > 0 ? Math.min(1, cc.player.position / cc.player.length) : 0
+                            Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 4 * cc.s; radius: height / 2; color: cc.track }
+                            Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width * parent.frac; height: 4 * cc.s; radius: height / 2; color: cc.accent }
+                            MouseArea {
+                                anchors.fill: parent
+                                enabled: cc.player !== null && cc.player.canSeek
+                                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                onClicked: (m) => cc.player.position = (m.x / width) * cc.player.length
+                            }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: cc.player !== null && cc.player.length > 0
+                            Text { text: cc.fmt(cc.player ? cc.player.position : 0); font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 10 * cc.s; color: cc.fg; opacity: 0.6 }
+                            Item { Layout.fillWidth: true }
+                            Text { text: cc.fmt(cc.player ? cc.player.length : 0); font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 10 * cc.s; color: cc.fg; opacity: 0.6 }
+                        }
+
+                        // controls
+                        RowLayout {
+                            Layout.alignment: Qt.AlignHCenter
+                            spacing: 10 * cc.s
+                            RoundButton { glyph: "󰒮"; size: 30; enabled: cc.player !== null && cc.player.canGoPrevious
+                                          onClicked: { cc.slideDir = -1; cc.player.previous() } }
+                            RoundButton { glyph: cc.player && cc.player.isPlaying ? "󰏤" : "󰐊"; size: 38; filled: true
+                                          enabled: cc.player !== null && cc.player.canTogglePlaying; onClicked: cc.player.togglePlaying() }
+                            RoundButton { glyph: "󰒭"; size: 30; enabled: cc.player !== null && cc.player.canGoNext
+                                          onClicked: { cc.slideDir = 1; cc.player.next() } }
+                        }
+                    }
+                }
+            }
+
+            // ===== sliders =====
+            Slider {
+                glyph: cc.sinkAudio && (cc.sinkAudio.muted || cc.sinkAudio.volume <= 0.001) ? "󰝟" : "󰕾"
+                value: cc.sinkAudio ? Math.min(1, cc.sinkAudio.volume) : 0
+                onMoved: (v) => { if (cc.sinkAudio) { cc.sinkAudio.muted = false; cc.sinkAudio.volume = v } }
+                onGlyphClicked: if (cc.sinkAudio) cc.sinkAudio.muted = !cc.sinkAudio.muted
+            }
+            Slider {
+                glyph: "󰃠"
+                value: cc.brightness
+                onMoved: (v) => { cc.brightness = v; Quickshell.execDetached(["brightnessctl", "-q", "set", Math.max(1, Math.round(v * 100)) + "%"]) }
+            }
+
+            // ===== toggles =====
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8 * cc.s
+                Toggle { label: "Wi-Fi"; glyph: "󰖩"; on: cc.wifiOn; onClicked: cc.run("nmcli radio wifi " + (cc.wifiOn ? "off" : "on")) }
+                Toggle { label: "Bluetooth"; glyph: "󰂯"; on: cc.btOn; onClicked: cc.run("bluetoothctl power " + (cc.btOn ? "off" : "on")) }
+                Toggle { label: "Silent"; glyph: "󰂛"; on: cc.dndOn; onClicked: cc.run("swaync-client -d") }
+            }
+        }
+    }
+
+    // ---------- pieces ----------
+    component RoundButton: Rectangle {
+        id: rb
+        property string glyph: ""
+        property real size: 30
+        property bool filled: false
+        signal clicked()
+        Layout.preferredWidth: size * cc.s
+        Layout.preferredHeight: size * cc.s
+        implicitWidth: size * cc.s
+        implicitHeight: size * cc.s
+        radius: width / 2
+        opacity: enabled ? 1 : 0.4
+        color: filled ? cc.accent : (rbArea.containsMouse ? Qt.rgba(1, 1, 1, 0.10) : "transparent")
+        Behavior on color { ColorAnimation { duration: 100 } }
+        Text { anchors.centerIn: parent; text: rb.glyph; font.family: "JetBrainsMono Nerd Font"
+               font.pixelSize: (rb.filled ? 17 : 15) * cc.s; color: rb.filled ? cc.accentInk : cc.fg }
+        MouseArea { id: rbArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: rb.clicked() }
+    }
+
+    component Slider: RowLayout {
+        id: sl
+        property string glyph: ""
+        property real value: 0
+        signal moved(real v)
+        signal glyphClicked()
+        Layout.fillWidth: true
+        spacing: 10 * cc.s
+        Text {
+            text: sl.glyph; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 16 * cc.s; color: cc.fg
+            Layout.preferredWidth: 22 * cc.s; horizontalAlignment: Text.AlignHCenter
+            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: sl.glyphClicked() }
+        }
+        Item {
+            id: trackArea
+            Layout.fillWidth: true
+            Layout.preferredHeight: 22 * cc.s
+            Rectangle { id: tr; anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 8 * cc.s; radius: height / 2; color: cc.track }
+            Rectangle { anchors.verticalCenter: parent.verticalCenter; width: Math.max(tr.height, parent.width * sl.value); height: tr.height; radius: height / 2; color: cc.accent }
+            Rectangle {
+                x: Math.max(0, Math.min(parent.width - width, parent.width * sl.value - width / 2))
+                anchors.verticalCenter: parent.verticalCenter
+                width: 16 * cc.s; height: width; radius: width / 2
+                color: cc.fg
+            }
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                function set(x) { sl.moved(Math.max(0, Math.min(1, x / width))) }
+                onPressed: (m) => set(m.x)
+                onPositionChanged: (m) => { if (pressed) set(m.x) }
+                onWheel: (w) => sl.moved(Math.max(0, Math.min(1, sl.value + (w.angleDelta.y > 0 ? 0.05 : -0.05))))
+            }
+        }
+        Text {
+            text: Math.round(sl.value * 100) + "%"; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 11 * cc.s
+            color: cc.fg; opacity: 0.7; Layout.preferredWidth: 36 * cc.s; horizontalAlignment: Text.AlignRight
+        }
+    }
+
+    component Toggle: Rectangle {
+        id: tg
+        property string label: ""
+        property string glyph: ""
+        property bool on: false
+        signal clicked()
+        Layout.fillWidth: true
+        Layout.preferredHeight: 44 * cc.s
+        radius: 12 * cc.s
+        color: tg.on ? cc.accent : (tgArea.containsMouse ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(1, 1, 1, 0.05))
+        Behavior on color { ColorAnimation { duration: 120 } }
+        Row {
+            anchors.centerIn: parent
+            spacing: 8 * cc.s
+            Text { text: tg.glyph; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 15 * cc.s; color: tg.on ? cc.accentInk : cc.fg; anchors.verticalCenter: parent.verticalCenter }
+            Text { text: tg.label; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 12 * cc.s; font.bold: tg.on; color: tg.on ? cc.accentInk : cc.fg; anchors.verticalCenter: parent.verticalCenter }
+        }
+        MouseArea { id: tgArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: tg.clicked() }
+    }
+}

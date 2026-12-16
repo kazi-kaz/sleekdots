@@ -4,38 +4,38 @@ import QtQuick
 QtObject {
     id: m3
 
-    property color m3primary: "#ffb2b9"
-    property color m3onPrimary: "#561d26"
+    property color m3primary: "#9bcbfb"
+    property color m3onPrimary: "#003353"
 
-    property color m3primaryContainer: "#72333b"
-    property color m3onPrimaryContainer: "#ffdadc"
+    property color m3primaryContainer: "#0e4a73"
+    property color m3onPrimaryContainer: "#cee5ff"
 
-    property color m3secondary: "#e5bdbf"
-    property color m3onSecondary: "#44292c"
+    property color m3secondary: "#b9c8da"
+    property color m3onSecondary: "#233240"
 
-    property color m3secondaryContainer: "#5c3f42"
-    property color m3onSecondaryContainer: "#ffdadc"
+    property color m3secondaryContainer: "#3a4857"
+    property color m3onSecondaryContainer: "#d5e4f7"
 
-    property color m3background: "#1a1112"
-    property color m3onBackground: "#f0dedf"
+    property color m3background: "#101418"
+    property color m3onBackground: "#e0e2e8"
 
-    property color m3surface: "#1a1112"
+    property color m3surface: "#101418"
 
-    property color m3surfaceContainerLow: "#22191a"
-    property color m3surfaceContainer: "#271d1e"
-    property color m3surfaceContainerHigh: "#312828"
-    property color m3surfaceContainerHighest: "#3d3233"
+    property color m3surfaceContainerLow: "#181c20"
+    property color m3surfaceContainer: "#1c2024"
+    property color m3surfaceContainerHigh: "#272a2f"
+    property color m3surfaceContainerHighest: "#323539"
 
-    property color m3onSurface: "#f0dedf"
+    property color m3onSurface: "#e0e2e8"
 
-    property color m3surfaceVariant: "#524344"
-    property color m3onSurfaceVariant: "#d7c1c2"
+    property color m3surfaceVariant: "#42474e"
+    property color m3onSurfaceVariant: "#c2c7cf"
 
-    property color m3inverseSurface: "#f0dedf"
-    property color m3inverseOnSurface: "#382e2e"
+    property color m3inverseSurface: "#e0e2e8"
+    property color m3inverseOnSurface: "#2d3135"
 
-    property color m3outline: "#9f8c8d"
-    property color m3outlineVariant: "#524344"
+    property color m3outline: "#8c9198"
+    property color m3outlineVariant: "#42474e"
 
     property color m3shadow: "#000000"
 }
