@@ -32,6 +32,7 @@ HOME_PATHS=(
   .local/bin/pods-autoswitch
   .local/bin/kash-lock
   .local/bin/greeter-sync
+  .local/share/sounds/kash
   .gdu.yaml
 )
 # Absolute system paths
