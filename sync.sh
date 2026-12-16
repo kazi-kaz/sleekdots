@@ -47,8 +47,7 @@ EXCLUDES=(
   'cache' '.cache' '__pycache__' '*.qslog'
   '.dms-backups'
   # old bar versions (the bar in use is shellbounce5.qml)
-  'quickshell/bar/shell.qml' 'shellbounce.qml' 'shellbounce2.qml' 'shellbounce3.qml'
-  'shellbounce4.qml' 'shelldefault.qml'
+  'shellbounce.qml' 'shellbounce2.qml' 'shellbounce3.qml' 'shellbounce4.qml' 'shelldefault.qml'
 )
 
 if ! command -v rsync >/dev/null; then echo "sync.sh needs rsync (yay -S rsync)" >&2; exit 1; fi
@@ -65,6 +64,9 @@ copy() {  # copy SRC (file or dir) to DEST, mirroring it exactly
 
 echo "==> home"
 for p in "${HOME_PATHS[@]}"; do copy "$HOME/$p" "$H/$p"; done
+# the bar folder's old default shell.qml (a plain 'shell.qml' exclude would also hit power/lockfade)
+rm -f "$H/.config/quickshell/bar/shell.qml"
+
 echo "==> system"
 for p in "${ROOT_PATHS[@]}"; do copy "$p" "$R$p"; done
 
