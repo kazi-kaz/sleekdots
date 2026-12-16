@@ -45,6 +45,10 @@ EXCLUDES=(
   'colors.conf' 'colors.lua' 'colors.css' 'colors-matugen.conf' 'kash/colors'
   '*.bak' '*.orig' '*.before-*' '*-old.conf' '*-test.conf' '*.mine'
   'cache' '.cache' '__pycache__' '*.qslog'
+  '.dms-backups'
+  # old bar versions (the bar in use is shellbounce5.qml)
+  'quickshell/bar/shell.qml' 'shellbounce.qml' 'shellbounce2.qml' 'shellbounce3.qml'
+  'shellbounce4.qml' 'shelldefault.qml'
 )
 
 if ! command -v rsync >/dev/null; then echo "sync.sh needs rsync (yay -S rsync)" >&2; exit 1; fi
