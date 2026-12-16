@@ -1,0 +1,25 @@
+@import 'colors.css';
+window.background {
+    background-color: alpha(@window_bg_color, 0.6);
+    backdrop-filter: blur(30px);
+}
+
+/* Translucent Nautilus so Hyprland can blur behind it */
+window.nautilus-window {
+  background-color: alpha(@window_bg_color, 0.70);
+}
+window.nautilus-window .sidebar-pane {
+  background-color: alpha(@sidebar_bg_color, 0.35);
+}
+window.nautilus-window .content-pane,
+window.nautilus-window toolbarview,
+window.nautilus-window headerbar,
+window.nautilus-window .navigation-sidebar,
+window.nautilus-window .view,
+window.nautilus-window gridview,
+window.nautilus-window columnview,
+window.nautilus-window listview,
+window.nautilus-window scrolledwindow {
+  background-color: transparent;
+  box-shadow: none;
+}

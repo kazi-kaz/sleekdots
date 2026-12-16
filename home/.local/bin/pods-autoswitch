@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Moves audio to the laptop speakers when both AirPods are out of your ears,
+# and back to the AirPods when either bud goes in. Needs pods, jq and pactl.
+# Optional: set PODS_SPEAKERS to a sink name from `pactl list short sinks`.
+
+move_to() {
+    local sink=$1
+    [[ -n $sink ]] || return
+    pactl set-default-sink "$sink"
+    pactl list short sink-inputs | cut -f1 | while read -r id; do
+        pactl move-sink-input "$id" "$sink" 2>/dev/null
+    done
+}
+
+speakers() {
+    if [[ -n ${PODS_SPEAKERS:-} ]]; then
+        printf '%s\n' "$PODS_SPEAKERS"
+    else
+        pactl list short sinks | awk '$2 !~ /^bluez_output/ {print $2; exit}'
+    fi
+}
+
+airpods() {
+    pactl list short sinks | awk '$2 ~ /^bluez_output/ {print $2; exit}'
+}
+
+while true; do
+    last=""
+    "$HOME/.local/bin/pods" watch | while IFS= read -r line; do
+        state=$(jq -r '
+            if (.connected | not) then "gone"
+            elif (.left.in_ear or .right.in_ear) then "in"
+            else "out" end' <<<"$line" 2>/dev/null) || continue
+        [[ $state == "$last" ]] && continue
+        last=$state
+        case $state in
+            out) move_to "$(speakers)" ;;
+            in)  move_to "$(airpods)" ;;
+        esac
+    done
+    sleep 2
+done

@@ -1,0 +1,6 @@
+[terminal]
+vt = 1
+
+[default_session]
+command = "cage -s -d -- env KASH_GREETER_USER=kash KASH_GREETER_SESSION='/usr/bin/start-hyprland' XDG_CACHE_HOME=/tmp/kash-greeter-cache qs -p /etc/greetd/kash-greeter"
+user = "greeter"

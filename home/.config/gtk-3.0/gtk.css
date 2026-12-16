@@ -1,0 +1,92 @@
+/* GTK3 apps (and file dialogs) using the same matugen colours as GTK4/Nautilus.
+   Needs the adw-gtk3 theme, which reads these libadwaita-style colour names. */
+@import url("file:///home/kash/.config/gtk-4.0/colors.css");
+
+/* See-through background so Hyprland's blur shows, like Nautilus */
+window.background {
+    background-color: alpha(@window_bg_color, 0.75);
+}
+
+/* Let the blur show through the file dialog's panes too */
+filechooser,
+filechooser placessidebar,
+filechooser placessidebar list,
+filechooser .sidebar,
+filechooser treeview.view,
+filechooser scrolledwindow,
+filechooser viewport,
+filechooser paned,
+filechooser .view:not(:selected) {
+    background-color: transparent;
+}
+
+filechooser placessidebar {
+    background-color: alpha(@sidebar_bg_color, 0.35);
+}
+
+dialog headerbar,
+window.dialog headerbar {
+    background-color: transparent;
+}
+
+dialog.background {
+    background-color: alpha(@window_bg_color, 0.75);
+}
+
+/* Title bar (Cancel / Open), the bottom strip, and the column headers */
+dialog headerbar,
+dialog .titlebar,
+dialog .titlebar:backdrop,
+filechooser actionbar,
+filechooser actionbar > revealer > box,
+filechooser treeview header button,
+filechooser .path-bar-box,
+filechooser stack {
+    background-color: transparent;
+    background-image: none;
+    box-shadow: none;
+    border-color: alpha(@window_fg_color, 0.08);
+}
+
+/* One even tint across the whole dialog: no extra shading behind the sidebar or file list */
+
+filechooser placessidebar,
+
+filechooser placessidebar list,
+
+filechooser placessidebar row:not(:selected):not(:hover),
+
+filechooser treeview,
+
+filechooser treeview.view:not(:selected),
+
+filechooser scrolledwindow,
+
+filechooser viewport,
+
+filechooser paned,
+
+filechooser paned > separator,
+
+filechooser box,
+
+filechooser overlay,
+
+filechooser revealer {
+
+    background-color: transparent;
+
+    background-image: none;
+
+}
+
+dialog headerbar,
+
+dialog .titlebar,
+
+dialog .titlebar:backdrop {
+
+    background-color: alpha(@window_bg_color, 0.75);
+
+}
+@import 'colors.css';

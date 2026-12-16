@@ -1,0 +1,7 @@
+#!/bin/bash
+SCALE="$1"
+if [ -z "$SCALE" ]; then
+    echo "Usage: bar-size <scale>  (e.g. 0.8, 1.0, 1.5)"
+    exit 1
+fi
+quickshell -p ~/.config/quickshell/bar/shellbounce5.qml ipc call bar setScale "$SCALE"
