@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# equicord-build: build Equicord from source with your userplugins, and point Equibop at it.
+# Run it again any time to update Equicord and the plugins.
+#   USERPLUGINS below lists the plugin repos to include.
+set -euo pipefail
+
+SRC="${EQUICORD_SRC:-$HOME/.local/share/equicord}"
+USERPLUGINS=(
+  https://github.com/kazi-kaz/GuildDock
+)
+
+need=()
+for c in git node pnpm; do command -v "$c" >/dev/null || need+=("$c"); done
+if [ ${#need[@]} -gt 0 ]; then
+  echo "==> installing build tools"
+  sudo pacman -S --needed --noconfirm git nodejs pnpm
+fi
+
+echo "==> Equicord source ($SRC)"
+if [ -d "$SRC/.git" ]; then git -C "$SRC" pull --ff-only
+else git clone https://github.com/Equicord/Equicord.git "$SRC"; fi
+
+echo "==> userplugins"
+mkdir -p "$SRC/src/userplugins"
+for url in "${USERPLUGINS[@]}"; do
+  dir="$SRC/src/userplugins/$(basename "$url" .git)"
+  if [ -d "$dir/.git" ]; then git -C "$dir" pull --ff-only; else git clone "$url" "$dir"; fi
+done
+
+echo "==> building"
+cd "$SRC"
+pnpm install --frozen-lockfile
+pnpm build
+
+echo "==> pointing Equibop at this build"
+running=0; pgrep -x equibop >/dev/null && running=1 && pkill -x equibop && sleep 1   # it rewrites state.json on exit
+python3 - "$SRC/dist" <<'PY'
+import json, os, sys
+p = os.path.expanduser("~/.config/equibop/state.json")
+os.makedirs(os.path.dirname(p), exist_ok=True)
+s = json.load(open(p)) if os.path.exists(p) else {}
+s["equicordDir"] = sys.argv[1]
+json.dump(s, open(p, "w"), indent=4)
+PY
+[ $running = 1 ] && (setsid equibop >/dev/null 2>&1 &)
+
+echo
+echo "Done. In Equibop: Settings > Plugins, turn on GuildDock (first time only)."

@@ -14,7 +14,7 @@ find . -type f | while read -r f; do
   if [ -e "$HOME/$f" ]; then mkdir -p "$BACKUP/$(dirname "$f")"; cp -a "$HOME/$f" "$BACKUP/$f"; fi
   mkdir -p "$HOME/$(dirname "$f")"; cp -a "$f" "$HOME/$f"
 done
-chmod +x "$HOME"/.local/bin/{barcolor,bar-size,pods-autoswitch,kash-lock,greeter-sync} 2>/dev/null || true
+chmod +x "$HOME"/.local/bin/{barcolor,bar-size,pods-autoswitch,kash-lock,greeter-sync,equicord-build} 2>/dev/null || true
 
 echo "==> Equibop theme (Midnight + kash colours and dock)"
 pkill -x equibop 2>/dev/null && sleep 1 || true   # Equibop rewrites its settings on exit
