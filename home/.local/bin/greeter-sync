@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Copies the current wallpaper and matugen colours to where the login screen can read them.
+set -u
+DEST=/var/lib/kash-greeter
+[ -w "$DEST" ] || { echo "greeter-sync: $DEST is not writable (run the installer first)" >&2; exit 1; }
+
+wall="${1:-}"
+ok() { [ -n "$wall" ] && [ -f "$wall" ]; }
+# 1. what awww is actually showing right now
+if ! ok && command -v awww >/dev/null; then
+    wall=$(awww query 2>/dev/null | sed -n 's/.*image: //p' | head -n1)
+fi
+# 2. waypaper's last choice
+if ! ok && [ -f "$HOME/.config/waypaper/config.ini" ]; then
+    wall=$(sed -n 's/^wallpaper *= *//p' "$HOME/.config/waypaper/config.ini" | head -n1)
+    wall="${wall/#\~/$HOME}"
+fi
+# 3. the kash wallpaper script's cache
+if ! ok; then
+    for f in "$HOME/.cache/kash/wallpaper/current_wallpaper" "$HOME/.cache/ml4w/hyprland-dotfiles/current_wallpaper"; do
+        [ -f "$f" ] && { wall=$(head -n1 "$f"); ok && break; }
+    done
+fi
+
+[ -n "$wall" ] && [ -f "$wall" ] && cp -f "$wall" "$DEST/wallpaper.tmp" && mv -f "$DEST/wallpaper.tmp" "$DEST/wallpaper"
+[ -f "$HOME/.config/kash/colors/colors.json" ] && cp -f "$HOME/.config/kash/colors/colors.json" "$DEST/colors.json"
+# Pre-blurred lock background, shared by hyprlock and the lock fade overlay
+# so both show exactly the same pixels.
+if [ -f "$DEST/wallpaper" ]; then
+    IM=$(command -v magick || command -v convert || true)
+    if [ -n "$IM" ]; then
+        size=$(hyprctl -j monitors 2>/dev/null | sed -n 's/.*"width": *\([0-9]*\).*/\1/p' | head -n1)x$(hyprctl -j monitors 2>/dev/null | sed -n 's/.*"height": *\([0-9]*\).*/\1/p' | head -n1)
+        [ "$size" = "x" ] && size=1920x1080
+        "$IM" "$DEST/wallpaper" -resize "${size}^" -gravity center -extent "$size" \
+            -blur 0x28 -modulate 95,85 "$DEST/lock.tmp.png" && mv -f "$DEST/lock.tmp.png" "$DEST/lock.png"
+    else
+        echo "greeter-sync: ImageMagick not found, lock.png not made (yay -S imagemagick)" >&2
+    fi
+fi
+chmod 644 "$DEST"/wallpaper "$DEST"/colors.json "$DEST"/lock.png 2>/dev/null
+echo "greeter-sync: wallpaper=${wall:-none}"

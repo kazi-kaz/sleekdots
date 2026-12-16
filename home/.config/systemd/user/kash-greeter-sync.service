@@ -1,0 +1,7 @@
+[Unit]
+Description=Sync wallpaper and colours to the login screen
+
+[Service]
+Type=oneshot
+ExecStartPre=/usr/bin/sleep 1
+ExecStart=%h/.local/bin/greeter-sync

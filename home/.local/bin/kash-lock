@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Lock with a fade: overlay fades in -> hyprlock -> overlay fades out into the desktop.
+pidof hyprlock >/dev/null && exit 0
+STATE="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/kash-lockfade"
+if pgrep -f 'quickshell/lockfade' >/dev/null; then
+    echo 1 > "$STATE"; sleep 0.35
+fi
+hyprlock "$@"
+echo 0 > "$STATE"
+exit 0

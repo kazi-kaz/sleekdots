@@ -1,0 +1,8 @@
+[Unit]
+Description=Sync login screen when matugen colours change
+
+[Path]
+PathChanged=%h/.config/kash/colors/colors.json
+
+[Install]
+WantedBy=default.target
