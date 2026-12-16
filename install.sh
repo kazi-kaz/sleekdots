@@ -16,6 +16,21 @@ find . -type f | while read -r f; do
 done
 chmod +x "$HOME"/.local/bin/{barcolor,bar-size,pods-autoswitch,kash-lock,greeter-sync} 2>/dev/null || true
 
+echo "==> Equibop theme (Midnight + kash colours and dock)"
+pkill -x equibop 2>/dev/null && sleep 1 || true   # Equibop rewrites its settings on exit
+python3 - <<'PY'
+import json, os
+p = os.path.expanduser("~/.config/equibop/settings/settings.json")
+os.makedirs(os.path.dirname(p), exist_ok=True)
+s = json.load(open(p)) if os.path.exists(p) else {}
+on = s.get("enabledThemes", [])
+s["enabledThemes"] = [t for t in on if t not in ("midnight.theme.css", "kash.theme.css")] + ["midnight.theme.css", "kash.theme.css"]
+json.dump(s, open(p, "w"), indent=4)
+PY
+# kash.theme.css comes from matugen; build it now from the current wallpaper if we can
+wp=$(sed -n 's/^wallpaper = //p' "$HOME/.config/waypaper/config.ini" 2>/dev/null); wp="${wp/#\~/$HOME}"
+if command -v matugen >/dev/null && [ -f "$wp" ]; then matugen image "$wp" --source-color-index 0 -m dark >/dev/null 2>&1 || true; fi
+
 if [ "${1:-}" = "--greeter" ]; then
   echo "==> greetd login screen"
   sudo pacman -S --needed --noconfirm greetd cage imagemagick

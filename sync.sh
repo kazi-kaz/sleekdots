@@ -33,6 +33,7 @@ HOME_PATHS=(
   .local/bin/kash-lock
   .local/bin/greeter-sync
   .local/share/sounds/kash
+  .config/equibop/themes/midnight.theme.css
   .gdu.yaml
 )
 # Absolute system paths

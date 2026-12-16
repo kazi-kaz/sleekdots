@@ -72,3 +72,7 @@ post_hook = "jq --slurpfile palette ~/.config/ohmyposh/colors.json '. + $palette
 [templates.sleekcopy]
 input_path = '/home/kash/.config/sleekcopy/matugen-template.json'
 output_path = '/home/kash/.config/sleekcopy/colors.json'
+
+[templates.discord]
+input_path = '~/.config/matugen/templates/discord-kash.css'
+output_path = '~/.config/equibop/themes/kash.theme.css'
