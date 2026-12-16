@@ -401,6 +401,7 @@ ShellRoot {
         }
 
         ControlCenter {
+            id: controlCenter
             theme: colors
             tint: barColor
             tintOpacity: barOpacity
@@ -837,9 +838,25 @@ ShellRoot {
         onTriggered: osdShown = false
     }
 
+    // A tiny pop whose pitch follows the level (sounds in ~/.local/share/sounds/kash).
+    property real lastTick: 0
+    function osdTick() {
+        if (controlCenter.shown) return                  // quiet while using the control center's sliders
+        if (Date.now() - lastTick < 60) return          // a quick run of key presses doesn't machine-gun it
+        lastTick = Date.now()
+        var dir = Quickshell.env("HOME") + "/.local/share/sounds/kash/"
+        if (osdKind === "brightness") {                  // brightness: one pop, same pitch every time
+            Quickshell.execDetached(["pw-play", dir + "brightness.wav"])
+            return
+        }
+        var i = Math.round(Math.max(0, Math.min(1, osdValue)) * 10)   // volume: pitch follows the level
+        Quickshell.execDetached(["pw-play", dir + "level-" + (i < 10 ? "0" : "") + i + ".wav"])
+    }
+
     function osdShow() {
         osdShown = true
         osdHideTimer.restart()
+        osdTick()
     }
 
     function showVolumeOsd() {

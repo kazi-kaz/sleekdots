@@ -22,6 +22,16 @@ Item {
 
     // ---- shared with the control center ----
     property bool dnd: false
+
+    // ---- sound: a soft piano note for each new notification (not while Silent) ----
+    property bool soundEnabled: true
+    property string soundFile: Quickshell.env("HOME") + "/.local/share/sounds/kash/notify-pop.wav"
+    property real lastSound: 0
+    function chime(n) {
+        if (!soundEnabled || Date.now() - lastSound < 300) return     // a burst plays once, not a pile-up
+        lastSound = Date.now()
+        Quickshell.execDetached(["pw-play", soundFile])
+    }
     readonly property var history: Array.from(server.trackedNotifications.values).reverse()   // newest first
     property var times: ({})                    // notification id -> arrival time (ms)
     property int clock: 0                       // ticks so "2m ago" labels refresh
@@ -66,7 +76,33 @@ Item {
             n.tracked = true
             const t = Object.assign({}, root.times); t[n.id] = Date.now(); root.times = t
             const critical = n.urgency === NotificationUrgency.Critical
-            if (!root.dnd || critical) root.popups = [n].concat(root.popups).slice(0, 5)
+            if (!root.dnd || critical) {
+                root.popups = [n].concat(root.popups).slice(0, 5)
+                root.chime(n)
+            }
+        }
+    }
+
+    // Apps like Discord often *update* a notification they already sent (new message in
+    // the same chat) instead of sending a new one. Treat an update like a new notification:
+    // play the sound and bring the popup back to the top.
+    function updated(n) {
+        const t = Object.assign({}, times); t[n.id] = Date.now(); times = t
+        if (dnd && n.urgency !== NotificationUrgency.Critical) return
+        popups = [n].concat(popups.filter(p => p !== n)).slice(0, 5)
+        chime(n)
+    }
+    Instantiator {
+        model: server.trackedNotifications
+        delegate: QtObject {
+            required property var modelData
+            property var watch: Connections {
+                target: modelData
+                function onSummaryChanged() { updTimer.restart() }
+                function onBodyChanged() { updTimer.restart() }
+            }
+            // summary and body usually change together: count them as one update
+            property var updTimer: Timer { interval: 60; onTriggered: root.updated(modelData) }
         }
     }
 
@@ -213,14 +249,25 @@ Item {
         implicitHeight: 720 * root.s
         color: "transparent"
         visible: true
-        mask: Region { item: list }
+        mask: Region { item: hitArea }
+
+        // Only the stacked toasts take clicks. The list itself keeps the full height:
+        // if it shrank to its content, a toast leaving from lower down would fall outside
+        // the list's view and vanish instead of sliding out.
+        Item {
+            id: hitArea
+            anchors.top: parent.top
+            anchors.right: parent.right
+            width: parent.width
+            height: Math.min(list.contentHeight, parent.height)
+        }
 
         ListView {
             id: list
             anchors.top: parent.top
             anchors.right: parent.right
             width: parent.width
-            height: Math.min(contentHeight, parent.height)
+            height: parent.height
             spacing: 8 * root.s
             interactive: false
             model: ScriptModel { values: root.popups }
