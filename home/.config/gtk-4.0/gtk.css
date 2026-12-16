@@ -23,3 +23,27 @@ window.nautilus-window scrolledwindow {
   background-color: transparent;
   box-shadow: none;
 }
+/* Right-click menus and other popovers: translucent so Hyprland blurs behind them */
+popover > contents, popover.menu > contents {
+    background-color: alpha(@popover_bg_color, 0.75);
+    backdrop-filter: blur(30px);
+}
+popover > arrow { background-color: alpha(@popover_bg_color, 0.75); }
+
+/* In-window dialogs (Properties etc.): same tint as the window, mostly opaque */
+dialog.floating sheet, floating-sheet > sheet {
+    background-color: alpha(@dialog_bg_color, 0.92);
+}
+
+/* Properties / about dialogs: mostly opaque, window-coloured */
+window dialog.floating sheet, window floating-sheet sheet, window dialog sheet {
+    background-color: alpha(mix(@window_bg_color, @window_fg_color, 0.05), 0.92);
+}
+
+/* Cards inside dialogs (Properties info rows) */
+window dialog list.boxed-list, window dialog .card {
+    background-color: alpha(@card_bg_color, 0.6);
+}
+
+/* No darkening behind in-window dialogs */
+dimming, dialog-host > dimming, floating-sheet > dimming { background-color: transparent; }
