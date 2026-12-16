@@ -15,7 +15,7 @@ kash's Hyprland desktop on CachyOS: a matugen-themed Quickshell setup where the 
 | Login screen | `root/etc/greetd/` | greetd + Quickshell greeter (runs in `cage`): blurred wallpaper, clock, login pill, session switcher, power buttons. |
 | Wallpaper sync | `.local/bin/greeter-sync`, `.config/systemd/user/kash-greeter-sync.*` | When matugen updates the colours, copies the wallpaper and colours to `/var/lib/kash-greeter` and renders the shared blurred `lock.png`. |
 | Theming | `.config/matugen/`, `.config/gtk-3.0`, `.config/gtk-4.0`, `.config/kitty` | matugen templates and hooks; GTK CSS with blur-friendly transparency (Nautilus, file dialogs). |
-| CovaFlow wallpaper | `.local/bin/covawall`, `.local/share/covawall/` | [CovaFlow](https://github.com/kazi-kaz/covaflow) as a live wallpaper: WebKitGTK on the bottom layer, Spotify now-playing over MPRIS, pauses for fullscreen. `covawall on/off/toggle`. |
+| CovaFlow wallpaper | `.local/bin/covawall`, `.local/share/covawall/` | CovaFlow's Spicetify Liquid Coverflow as a live wallpaper. The wallpaper's `Spicetify` forwards to the real Spotify app through `covawall-bridge.js` (a Spicetify extension), so it sees every playlist and the full queue. `covawall on/off/toggle`. |
 | Scripts | `.local/bin/` | `barcolor`, `bar-size`, `pods-autoswitch` (AirPods out → laptop speakers). |
 | Terminal | `.config/fish`, `.config/fastfetch` | fish config, compact fastfetch with a PNG logo. |
 
@@ -39,6 +39,16 @@ git add -A; git commit -m "sync"; git push
 ./install.sh --greeter  # plus the greetd login screen (doesn't switch login managers for you)
 ```
 
-Needs: Hyprland 0.57+ (Lua config), Quickshell 0.3+, hyprlock, hypridle, matugen, awww/waypaper, kitty, fish, cava, playerctl, brightnessctl, ImageMagick, rsync, JetBrainsMono Nerd Font, Fira Sans; for the greeter, greetd and cage; for covawall, python-gobject, webkitgtk-6.0 and gtk4-layer-shell.
+Needs: Hyprland 0.57+ (Lua config), Quickshell 0.3+, hyprlock, hypridle, matugen, awww/waypaper, kitty, fish, cava, playerctl, brightnessctl, ImageMagick, rsync, JetBrainsMono Nerd Font, Fira Sans; for the greeter, greetd and cage; for covawall, python-gobject, webkitgtk-6.0, gtk4-layer-shell and Spicetify with CovaFlow's extension.
 
 Some paths assume the user `kash` (`/home/kash/...`). Change them if your username is different.
+
+### covawall setup
+
+```fish
+cp ~/.local/share/covawall/covawall-bridge.js ~/.config/spicetify/Extensions/
+spicetify config extensions covawall-bridge.js; spicetify apply
+covawall on
+```
+
+Settings in `~/.config/covawall/config.json`: `startview` (`albums`, `playlists`, `queue`, or empty to keep the last one) and `topoffset` (pixels left free for the bar).

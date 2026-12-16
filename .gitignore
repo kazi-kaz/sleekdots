@@ -12,5 +12,3 @@ home/.config/kash/colors/
 *-test.conf
 *.mine
 
-# covawall config holds the Spotify pairing code (a login token) - never commit it
-home/.config/covawall/
