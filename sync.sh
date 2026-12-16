@@ -34,7 +34,6 @@ HOME_PATHS=(
   .local/bin/greeter-sync
   .local/bin/covawall
   .local/share/covawall/covawall.py
-  .config/covawall/config.json
   .gdu.yaml
 )
 # Absolute system paths
