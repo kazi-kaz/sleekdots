@@ -194,9 +194,9 @@ ShellRoot {
 
     // Optional: map a tray id/title keyword to the window class when they don't match naturally
     property var trayClassOverrides: ({
-        "electron": "vesktop",
-        "chrome_status_icon": "vesktop",
-        "vencord": "vesktop",
+        "electron": "equibop",
+        "chrome_status_icon": "equibop",
+        "vencord": "equibop",
     })
 
     property var pendingTrayItem: null
@@ -327,8 +327,19 @@ ShellRoot {
     }
 
     // ---------------- Music visualizer around the clock (cava) ----------------
-    // Set to false to turn the visualizer off (cava then never runs).
+    // Right-click the clock to turn the visualizer off or on (cava then never runs).
+    // Remembered in ~/.cache/kash-viz.
     property bool vizEnabled: true
+    FileView {
+        id: vizPref
+        path: Quickshell.env("HOME") + "/.cache/kash-viz"
+        printErrors: false
+        onLoaded: vizEnabled = text().trim() !== "off"
+    }
+    function toggleViz() {
+        vizEnabled = !vizEnabled
+        vizPref.setText(vizEnabled ? "on\n" : "off\n")
+    }
     readonly property int vizBars: 30            // bars on each side of the clock
     property var vizValues: []                    // 0..1 per bar, from cava
     property bool vizActive: false                // true while there is sound
@@ -398,6 +409,7 @@ ShellRoot {
             uiScale: barScale
             topY: pill.y + pill.height + 8 * barScale
             rightGap: barWindow.width - (pill.x + pill.width)
+            shift: netPanel.shown ? 390 * barScale : 0
         }
 
         ControlCenter {
@@ -409,6 +421,17 @@ ShellRoot {
             topY: pill.y + pill.height + 8 * barScale
             hoverSource: clockHover.containsMouse
             notifs: notifs
+        }
+
+
+        NetPanel {
+            id: netPanel
+            theme: colors
+            tint: barColor
+            tintOpacity: barOpacity
+            uiScale: barScale
+            topY: pill.y + pill.height + 8 * barScale
+            rightGap: barWindow.width - (pill.x + pill.width)
         }
 
         TrayMenu {
@@ -540,6 +563,8 @@ ShellRoot {
                 id: clockHover
                 anchors.fill: parent
                 hoverEnabled: true
+                acceptedButtons: Qt.RightButton
+                onClicked: toggleViz()
             }
         }
 
@@ -746,7 +771,7 @@ ShellRoot {
                         if (mouse.button === Qt.RightButton) {
                             if (volButton.sinkAudio) volButton.sinkAudio.muted = !volButton.sinkAudio.muted
                         } else {
-                            Quickshell.execDetached(["kitty", "--class", "volmenu", "-e", "wiremix"])
+                            netPanel.toggle("sound")
                         }
                     }
                     // Touchpads send many tiny scroll events, so add them up and
@@ -775,10 +800,12 @@ ShellRoot {
 
                 Text {
                     anchors.centerIn: parent
-                    text: "\uf294"
+                    anchors.verticalCenterOffset: 1 * barScale
+                    text: netPanel.btGlyph2
                     font.family: "JetBrainsMono Nerd Font"
-                    font.pixelSize: 13 * barScale
+                    font.pixelSize: 15 * barScale
                     color: colors.on_background
+                    opacity: netPanel.btOn ? 1 : 0.5
                 }
 
                 MouseArea {
@@ -786,7 +813,7 @@ ShellRoot {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: Quickshell.execDetached(["kitty", "--class", "btmenu", "-e", "bluetui"])
+                    onClicked: netPanel.toggle("bluetooth")
                 }
             }
 
@@ -799,10 +826,12 @@ ShellRoot {
 
                 Text {
                     anchors.centerIn: parent
-                    text: "\uf1eb"
+                    anchors.verticalCenterOffset: 1 * barScale
+                    text: netPanel.wifiGlyph
                     font.family: "JetBrainsMono Nerd Font"
-                    font.pixelSize: 13 * barScale
+                    font.pixelSize: 15 * barScale
                     color: colors.on_background
+                    opacity: netPanel.wifiOn ? 1 : 0.5
                 }
 
                 MouseArea {
@@ -810,7 +839,7 @@ ShellRoot {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: Quickshell.execDetached(["kitty", "--class", "wifimenu", "-e", "wlctl"])
+                    onClicked: netPanel.toggle("wifi")
                 }
             }
         }

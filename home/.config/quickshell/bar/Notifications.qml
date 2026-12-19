@@ -6,6 +6,8 @@ import QtQuick.Layouts
 import QtQuick.Effects
 import Quickshell
 import Quickshell.Wayland
+import Quickshell.Io
+import Quickshell.Hyprland
 import Quickshell.Services.Notifications
 
 Item {
@@ -19,6 +21,10 @@ Item {
     property real topY: 56
     property var screen: null
     property real rightGap: 20      // line the popups up with the bar's right edge
+    property real shift: 0          // move the popups left by this much (e.g. while a side panel is open)
+    property real shiftRoom: 420    // the most they can move (the window is this much wider)
+    property real liveShift: shift
+    Behavior on liveShift { NumberAnimation { duration: 380; easing.type: Easing.OutQuint } }
 
     // ---- shared with the control center ----
     property bool dnd: false
@@ -40,7 +46,48 @@ Item {
     function activate(n) {
         const def = actionsOf(n).find(a => a.identifier === "default")
         if (def) def.invoke()
+        focusApp(n)
         n.dismiss()
+    }
+
+    // Jump to the app's window (and its workspace). Apps often can't raise their own
+    // window on Wayland, so find it by class: the notification's desktop entry or app
+    // name ("discord", "vesktop", "app.zen_browser.zen" -> "zen", ...).
+    function focusApp(n) {
+        const names = []
+        const add = v => {
+            if (!v) return
+            v = String(v).toLowerCase().replace(/\.desktop$/, "")
+            names.push(v, v.split(".").pop(), v.replace(/[\s_]+/g, "-"))
+        }
+        add(n.desktopEntry); add(n.appName)
+        if (!names.length) return
+        focusProc.names = names
+        focusProc.running = true
+    }
+    Process {
+        id: focusProc
+        property var names: []
+        command: ["hyprctl", "clients", "-j"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let clients = []
+                try { clients = JSON.parse(text) } catch (e) { return }
+                const names = focusProc.names
+                const score = c => {
+                    const cls = String(c["class"] || c.initialClass || "").toLowerCase()
+                    if (!cls) return 0
+                    if (names.includes(cls)) return 3
+                    if (names.some(nm => nm.length > 2 && (cls.includes(nm) || nm.includes(cls)))) return 2
+                    return 0
+                }
+                // best match; among equals, the most recently focused window
+                const hits = clients.filter(c => score(c) > 0 && c.mapped !== false)
+                    .sort((a, b) => score(b) - score(a) || a.focusHistoryID - b.focusHistoryID)
+                if (hits.length)
+                    Hyprland.dispatch(`hl.dsp.focus({ window = 'address:${hits[0].address}' })`)
+            }
+        }
     }
     function ago(n) {
         clock   // dependency
@@ -245,7 +292,7 @@ Item {
         margins.right: root.rightGap
         // Fixed size, never resizes; only the toasts inside take clicks (and get blurred:
         // the Hyprland layer rule blurs just the non-transparent pixels).
-        implicitWidth: 380 * root.s
+        implicitWidth: 380 * root.s + root.shiftRoom * root.s
         implicitHeight: 720 * root.s
         color: "transparent"
         visible: true
@@ -258,7 +305,8 @@ Item {
             id: hitArea
             anchors.top: parent.top
             anchors.right: parent.right
-            width: parent.width
+            anchors.rightMargin: Math.min(root.liveShift, root.shiftRoom * root.s)
+            width: 380 * root.s
             height: Math.min(list.contentHeight, parent.height)
         }
 
@@ -266,7 +314,8 @@ Item {
             id: list
             anchors.top: parent.top
             anchors.right: parent.right
-            width: parent.width
+            anchors.rightMargin: Math.min(root.liveShift, root.shiftRoom * root.s)
+            width: 380 * root.s
             height: parent.height
             spacing: 8 * root.s
             interactive: false

@@ -7,6 +7,7 @@ import QtQuick.Effects
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
+import Quickshell.Hyprland
 import Quickshell.Services.Mpris
 import Quickshell.Services.Pipewire
 
@@ -73,11 +74,86 @@ PanelWindow {
     BackgroundEffect.blurRegion: Region { item: cc.shown ? restArea : noClicks; radius: panel.radius }   // rounded, like the panel
 
     // ---- data ----
+    // Quickshell can hang on to a player after its app has quit (Spotify does this),
+    // so only trust players whose D-Bus name is still really there.
+    property var liveNames: null        // null until checked: trust Mpris meanwhile
+    readonly property var players: {
+        let live = Mpris.players.values.filter(p =>
+            !cc.liveNames || !p.dbusName || cc.liveNames.indexOf(p.dbusName) !== -1)
+        // When an app like Spotify restarts it comes back under the same D-Bus name,
+        // and the old, dead player can linger beside the new one: keep only the newest.
+        const lastFor = {}
+        live.forEach((p, i) => { if (p.dbusName) lastFor[p.dbusName] = i })
+        live = live.filter((p, i) => !p.dbusName || lastFor[p.dbusName] === i)
+        // Browsers can show the same video as two players; keep one of each
+        // (same app and same title), preferring the one that's playing.
+        const seen = {}, out = []
+        for (const p of live) {
+            const k = (p.identity || "") + "\u0001" + (p.trackTitle || "") + "\u0001" + (p.trackArtist || "")
+            if (!(k in seen)) { seen[k] = out.length; out.push(p) }
+            else if (p.isPlaying && !out[seen[k]].isPlaying) out[seen[k]] = p
+        }
+        return out
+    }
+    // Click the card to switch to the next player. The pick holds while the panel is
+    // open; next time it opens it goes back to whatever is playing.
+    property var picked: null
     readonly property var player: {
-        const ps = Mpris.players.values
+        const ps = cc.players
+        if (cc.picked && ps.indexOf(cc.picked) !== -1) return cc.picked
         for (let i = 0; i < ps.length; i++) if (ps[i].isPlaying) return ps[i]
         return ps.length ? ps[0] : null
     }
+    function nextPlayer() {
+        const ps = cc.players
+        if (ps.length < 2) return
+        picked = ps[(ps.indexOf(player) + 1) % ps.length]
+    }
+    onShownChanged: if (!shown) picked = null
+
+    // Click the title: bring up the song's app (for a browser, its tab) and jump there.
+    function openPlayer() {
+        const p = player
+        if (!p) return
+        if (p.canRaise) p.raise()          // browsers switch to the tab; Spotify shows its window
+        const names = []
+        const add = v => { if (v) { v = String(v).toLowerCase(); names.push(v, v.split(".").pop()) } }
+        add(p.desktopEntry); add(p.identity)
+        if (p.dbusName) add(p.dbusName.replace(/^org\.mpris\.MediaPlayer2\./, "").split(".")[0])
+        focusProc.names = names
+        focusProc.running = true
+        shown = false
+    }
+    Process {
+        id: focusProc
+        property var names: []
+        command: ["hyprctl", "clients", "-j"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let clients = []
+                try { clients = JSON.parse(text) } catch (e) { return }
+                const names = focusProc.names
+                const score = c => {
+                    const cls = String(c["class"] || c.initialClass || "").toLowerCase()
+                    if (!cls) return 0
+                    if (names.includes(cls)) return 3
+                    if (names.some(nm => nm.length > 2 && (cls.includes(nm) || nm.includes(cls)))) return 2
+                    return 0
+                }
+                const hits = clients.filter(c => score(c) > 0)
+                    .sort((a, b) => score(b) - score(a) || a.focusHistoryID - b.focusHistoryID)
+                if (hits.length) Hyprland.dispatch(`hl.dsp.focus({ window = 'address:${hits[0].address}' })`)
+            }
+        }
+    }
+    Process {
+        id: busRead
+        command: ["sh", "-c", "busctl --user list --no-legend --acquired 2>/dev/null | awk '{print $1}' | grep '^org.mpris.MediaPlayer2' || true"]
+        stdout: StdioCollector { onStreamFinished: cc.liveNames = this.text.split("\n").filter(l => l !== "") }
+    }
+    // check when the panel opens, now and then while it's open, and when players come and go
+    Timer { running: cc.shown; interval: 3000; repeat: true; onTriggered: busRead.running = true }
+    Connections { target: Mpris.players; function onValuesChanged() { busRead.running = true } }
     PwObjectTracker { objects: Pipewire.defaultAudioSink ? [Pipewire.defaultAudioSink] : [] }
     readonly property var sinkAudio: Pipewire.defaultAudioSink ? Pipewire.defaultAudioSink.audio : null
 
@@ -85,7 +161,7 @@ PanelWindow {
     property bool wifiOn: false
     property bool btOn: false
 
-    function refresh() { brightRead.running = true; wifiRead.running = true; btRead.running = true }
+    function refresh() { busRead.running = true; brightRead.running = true; wifiRead.running = true; btRead.running = true }
     function run(cmd) { Quickshell.execDetached(["sh", "-c", cmd]); refreshSoon.restart() }
     Timer { id: refreshSoon; interval: 700; onTriggered: cc.refresh() }
 
@@ -104,6 +180,10 @@ PanelWindow {
         command: ["sh", "-c", "bluetoothctl show | grep -q 'Powered: yes' && echo on || echo off"]
         stdout: StdioCollector { onStreamFinished: cc.btOn = this.text.trim() === "on" }
     }
+
+    // The player card shows while a player app is open (playing or paused) and
+    // folds away when it's closed.
+    readonly property bool mediaOn: player !== null
 
     // Mpris only reports the position when asked, so ask while the panel is open.
     Timer {
@@ -285,7 +365,13 @@ PanelWindow {
             // ===== player =====
             Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 128 * cc.s
+                Layout.preferredHeight: cc.mediaOn ? 128 * cc.s : 0
+                Layout.bottomMargin: cc.mediaOn ? 0 : -12 * cc.s     // fold the gap under it too
+                Behavior on Layout.preferredHeight { NumberAnimation { duration: 320; easing.type: Easing.OutQuint } }
+                Behavior on Layout.bottomMargin { NumberAnimation { duration: 320; easing.type: Easing.OutQuint } }
+                opacity: cc.mediaOn ? 1 : 0
+                enabled: cc.mediaOn          // (not "visible": a hidden item drops out of the layout and never grows back)
+                Behavior on opacity { NumberAnimation { duration: 220 } }
                 radius: 14 * cc.s
                 color: Qt.rgba(1, 1, 1, 0.05)
                 clip: true
@@ -302,6 +388,41 @@ PanelWindow {
                     maskSource: cardMask
                 }
                 Rectangle { id: cardMask; anchors.fill: parent; radius: parent.radius; visible: false; layer.enabled: true }
+
+                // click the card (not its buttons) to switch between players
+                MouseArea {
+                    anchors.fill: parent
+                    enabled: cc.players.length > 1
+                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    onClicked: cc.nextPlayer()
+                }
+                // which player this is, when there's more than one
+                Row {
+                    visible: cc.players.length > 1
+                    anchors.bottom: parent.bottom; anchors.right: parent.right
+                    anchors.bottomMargin: 10 * cc.s; anchors.rightMargin: 12 * cc.s
+                    spacing: 6 * cc.s
+                    z: 2
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: cc.player ? (cc.player.identity || "") : ""
+                        font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 9.5 * cc.s
+                        color: cc.fg; opacity: 0.55
+                    }
+                    Row {
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 3 * cc.s
+                        Repeater {
+                            model: cc.players.length
+                            delegate: Rectangle {
+                                required property int index
+                                width: (cc.players[index] === cc.player ? 10 : 4) * cc.s; height: 4 * cc.s; radius: 2 * cc.s
+                                color: cc.players[index] === cc.player ? cc.accent : Qt.alpha(cc.fg, 0.35)
+                                Behavior on width { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+                            }
+                        }
+                    }
+                }
 
                 RowLayout {
                     anchors.fill: parent
@@ -367,6 +488,17 @@ PanelWindow {
                         Text {   // title and artist slide with the cover, a beat behind it
                             Layout.fillWidth: true
                             text: cc.shownTitle
+                            font.underline: titleArea.containsMouse
+                            // click to open the song or video in its app
+                            MouseArea {
+                                id: titleArea
+                                anchors.left: parent.left
+                                width: Math.min(parent.width, parent.contentWidth); height: parent.height
+                                enabled: cc.player !== null
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: cc.openPlayer()
+                            }
                             font.family: "JetBrainsMono Nerd Font"; font.bold: true; font.pixelSize: 14 * cc.s
                             color: cc.fg; elide: Text.ElideRight
                             opacity: cc.slideOpacity
